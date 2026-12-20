@@ -1,0 +1,23 @@
+{
+  "name": "wms",
+  "private": true,
+  "version": "0.1.0",
+  "description": "TypeScript WMS (Warehouse Management System) Monorepo",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=@wms/shared && npm run build --workspace=@wms/db && npm run build --workspace=@wms/api && npm run build --workspace=@wms/web",
+    "build:packages": "npm run build --workspace=@wms/shared && npm run build --workspace=@wms/db",
+    "dev:api": "npm run dev --workspace=@wms/api",
+    "dev:web": "npm run dev --workspace=@wms/web",
+    "db:push": "npm run db:push --workspace=@wms/db",
+    "db:generate": "npm run db:generate --workspace=@wms/db",
+    "db:migrate": "npm run db:migrate --workspace=@wms/db",
+    "db:seed": "npm run db:seed --workspace=@wms/db"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
