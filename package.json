@@ -12,6 +12,8 @@
     "build:packages": "npm run build --workspace=@wms/shared && npm run build --workspace=@wms/db",
     "dev:api": "npm run dev --workspace=@wms/api",
     "dev:web": "npm run dev --workspace=@wms/web",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "db:push": "npm run db:push --workspace=@wms/db",
     "db:generate": "npm run db:generate --workspace=@wms/db",
     "db:migrate": "npm run db:migrate --workspace=@wms/db",
@@ -19,5 +21,8 @@
   },
   "engines": {
     "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "vitest": "^2.1.9"
   }
 }

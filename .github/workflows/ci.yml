@@ -25,6 +25,9 @@ jobs:
       - name: 构建共享包
         run: npm run build:packages
 
+      - name: 单元测试
+        run: npm test
+
       - name: 类型检查（API）
         run: npx tsc --noEmit -p apps/api/tsconfig.json
 

@@ -8,7 +8,8 @@
 - **共享层 (`packages/shared`)**：枚举、中文标签、Zod 校验 Schema、`decimal.js` 精度工具
 - **数据层 (`packages/db`)**：Drizzle ORM + `mysql2` + MySQL 8.0（账本式库存流水、唯一维度索引、行锁防超卖）
 - **后端 (`apps/api`)**：NestJS + Fastify + Swagger（`/docs`），JWT 登录 + 角色权限守卫
-- **前端 (`apps/web`)**：React 18 + Vite + Ant Design 5 + TanStack Query
+- **前端 (`apps/web`)**：React 18 + Vite + Ant Design 5 + TanStack Query + React Router
+- **测试**：Vitest 单元测试 + GitHub Actions CI（类型检查、单测、构建）
 
 ## 核心功能
 
@@ -71,6 +72,53 @@ npm run db:migrate    # 在目标库按顺序执行迁移
 { "items": [], "total": 0, "page": 1, "pageSize": 20 }
 ```
 
+## 前端路由
+
+使用 `react-router-dom`，页面与路径一一对应，支持直接访问与刷新：
+
+| 路径 | 页面 | 可见角色 |
+| --- | --- | --- |
+| `/login` | 登录页 | 未登录 |
+| `/dashboard` | 工作台总览 | 全部角色 |
+| `/inbound` | 入库管理 | 全部角色 |
+| `/outbound` | 出库管理 | 全部角色 |
+| `/inventory` | 实时库存与移库 | 全部角色 |
+| `/stocktake` | 库存流水与盘点 | 全部角色 |
+| `/master` | 基础资料 | 全部角色（写操作仅 `ADMIN`） |
+| `/users` | 账号与角色权限 | 仅 `ADMIN` |
+
+未登录访问任意业务路由会重定向到 `/login`，无权限访问 `/users` 会回到 `/dashboard`，未知路径统一兜底跳转。
+
+## CSV 导出
+
+- `GET /api/inventory/export`：按 `keyword` / `warehouseId` / `skuId` 筛选导出实时库存
+- `GET /api/inventory/txns/export`：按 `bizNo` / `skuId` 筛选导出库存流水
+- 单次导出上限 5000 行，CSV 带 UTF-8 BOM，Excel 打开中文不乱码
+- 前端在「实时库存」与「盘点与流水 → 库存流水账本」页面提供「导出 CSV」按钮
+
+## 单元测试
+
+使用 Vitest，覆盖数量精度工具、分页参数、密码哈希校验与 JWT 签发/校验：
+
+```bash
+npm test          # 单次运行
+npm run test:watch
+```
+
+## Docker 部署
+
+```bash
+cp .env.example .env          # 至少配置 JWT_SECRET（生产请用随机长字符串）
+docker compose up -d --build  # 启动 mysql + api + web
+```
+
+- `mysql`：MySQL 8.0，数据持久化到 `wms-mysql-data` 卷
+- `init`：一次性执行迁移与演示数据初始化，成功后 `api` 才启动
+- `api`：`node:20-alpine` 多阶段构建，暴露 `3000`（Swagger `/docs`）
+- `web`：nginx 托管静态资源并反向代理 `/api`，访问 `http://localhost:8080`
+
+> 若拉取基础镜像超时，可在 Docker Desktop → Settings → Docker Engine 的 `registry-mirrors` 中配置加速器（例如 `https://docker.m.daocloud.io`）后重启 Docker。
+
 ## 常用命令
 
 ```bash
@@ -90,6 +138,9 @@ npm run dev:api
 
 # 5. 新开终端启动前端 (http://localhost:5173)
 npm run dev:web
+
+# 6. 运行单元测试
+npm test
 ```
 
 前端通过 Vite 代理把 `/api` 转发到后端 `127.0.0.1:3000`，登录后请求自动携带 `Authorization: Bearer <token>`。

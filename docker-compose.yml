@@ -1,0 +1,68 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: wms-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: wms
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    ports:
+      - '3306:3306'
+    volumes:
+      - wms-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1', '-uroot', '-proot']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # 一次性任务：执行迁移并写入演示数据，成功后 api 才会启动
+  init:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: builder
+    container_name: wms-init
+    command: sh -c "npm run db:migrate --workspace=@wms/db && npm run db:seed --workspace=@wms/db"
+    environment:
+      DATABASE_URL: mysql://root:root@mysql:3306/wms
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: 'no'
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: wms-api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: mysql://root:root@mysql:3306/wms
+      # 生产部署请通过环境变量覆盖为随机长字符串
+      JWT_SECRET: ${JWT_SECRET:-wms-docker-dev-secret-please-change}
+      PORT: 3000
+      CORS_ORIGIN: http://localhost:8080
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    ports:
+      - '3000:3000'
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    container_name: wms-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - '8080:80'
+
+volumes:
+  wms-mysql-data:

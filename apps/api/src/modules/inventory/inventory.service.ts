@@ -15,21 +15,39 @@ import {
   type WmsDb,
 } from '@wms/db';
 import {
+  INVENTORY_TXN_BIZ_TYPE_LABELS,
+  QUALITY_STATUS_LABELS,
   addQty,
   cmpQty,
   formatQty,
   generateOrderNo,
   subQty,
+  type InventoryTxnBizType,
   type MoveInventoryDto,
+  type QualityStatus,
 } from '@wms/shared';
 import { DB_INSTANCE } from '../../database/database.module';
 import { toPageResult, type Pagination } from '../../common/pagination';
+import { csvDate, csvDateTime, toCsv } from '../../common/csv';
+
+interface InventoryFilter {
+  warehouseId?: number;
+  keyword?: string;
+  skuId?: number;
+}
+
+interface TxnFilter {
+  bizNo?: string;
+  skuId?: number;
+}
+
+const MAX_EXPORT_ROWS = 5000;
 
 @Injectable()
 export class InventoryService {
   constructor(@Inject(DB_INSTANCE) private readonly db: WmsDb) {}
 
-  async listInventory(params: { warehouseId?: number; keyword?: string; skuId?: number }, p: Pagination) {
+  private inventoryWhere(params: InventoryFilter) {
     const conds = [];
     if (params.warehouseId) {
       conds.push(eq(inventory.warehouseId, params.warehouseId));
@@ -43,18 +61,11 @@ export class InventoryService {
         or(like(skus.skuCode, kw), like(skus.name, kw), like(locations.code, kw)),
       );
     }
-    const where = conds.length ? and(...conds) : undefined;
+    return conds.length ? and(...conds) : undefined;
+  }
 
-    const [{ total }] = await this.db
-      .select({ total: sql<number>`COUNT(*)` })
-      .from(inventory)
-      .innerJoin(warehouses, eq(inventory.warehouseId, warehouses.id))
-      .innerJoin(locations, eq(inventory.locationId, locations.id))
-      .innerJoin(zones, eq(locations.zoneId, zones.id))
-      .innerJoin(skus, eq(inventory.skuId, skus.id))
-      .where(where);
-
-    const items = await this.db
+  private inventoryBaseQuery() {
+    return this.db
       .select({
         id: inventory.id,
         warehouseId: inventory.warehouseId,
@@ -80,16 +91,10 @@ export class InventoryService {
       .innerJoin(warehouses, eq(inventory.warehouseId, warehouses.id))
       .innerJoin(locations, eq(inventory.locationId, locations.id))
       .innerJoin(zones, eq(locations.zoneId, zones.id))
-      .innerJoin(skus, eq(inventory.skuId, skus.id))
-      .where(where)
-      .orderBy(desc(inventory.updatedAt), desc(inventory.id))
-      .limit(p.pageSize)
-      .offset(p.offset);
-
-    return toPageResult(items, Number(total), p);
+      .innerJoin(skus, eq(inventory.skuId, skus.id));
   }
 
-  async listTxns(params: { bizNo?: string; skuId?: number }, p: Pagination) {
+  private txnWhere(params: TxnFilter) {
     const conds = [];
     if (params.bizNo?.trim()) {
       conds.push(like(inventoryTxns.bizNo, `%${params.bizNo.trim()}%`));
@@ -97,14 +102,11 @@ export class InventoryService {
     if (params.skuId) {
       conds.push(eq(inventoryTxns.skuId, params.skuId));
     }
-    const where = conds.length ? and(...conds) : undefined;
+    return conds.length ? and(...conds) : undefined;
+  }
 
-    const [{ total }] = await this.db
-      .select({ total: sql<number>`COUNT(*)` })
-      .from(inventoryTxns)
-      .where(where);
-
-    const items = await this.db
+  private txnBaseQuery() {
+    return this.db
       .select({
         id: inventoryTxns.id,
         inventoryId: inventoryTxns.inventoryId,
@@ -127,13 +129,127 @@ export class InventoryService {
       .from(inventoryTxns)
       .innerJoin(warehouses, eq(inventoryTxns.warehouseId, warehouses.id))
       .innerJoin(locations, eq(inventoryTxns.locationId, locations.id))
-      .innerJoin(skus, eq(inventoryTxns.skuId, skus.id))
+      .innerJoin(skus, eq(inventoryTxns.skuId, skus.id));
+  }
+
+  async listInventory(params: InventoryFilter, p: Pagination) {
+    const where = this.inventoryWhere(params);
+
+    const [{ total }] = await this.db
+      .select({ total: sql<number>`COUNT(*)` })
+      .from(inventory)
+      .innerJoin(warehouses, eq(inventory.warehouseId, warehouses.id))
+      .innerJoin(locations, eq(inventory.locationId, locations.id))
+      .innerJoin(zones, eq(locations.zoneId, zones.id))
+      .innerJoin(skus, eq(inventory.skuId, skus.id))
+      .where(where);
+
+    const items = await this.inventoryBaseQuery()
+      .where(where)
+      .orderBy(desc(inventory.updatedAt), desc(inventory.id))
+      .limit(p.pageSize)
+      .offset(p.offset);
+
+    return toPageResult(items, Number(total), p);
+  }
+
+  async exportInventoryCsv(params: InventoryFilter) {
+    const items = await this.inventoryBaseQuery()
+      .where(this.inventoryWhere(params))
+      .orderBy(desc(inventory.updatedAt), desc(inventory.id))
+      .limit(MAX_EXPORT_ROWS);
+
+    return toCsv(
+      [
+        '仓库',
+        '库区',
+        '库位',
+        'SKU编码',
+        '商品名称',
+        '批次号',
+        '质量状态',
+        '在库实物',
+        '锁定数量',
+        '可用库存',
+        '单位',
+        '安全库存',
+        '效期',
+        '更新时间',
+      ],
+      items.map((it) => [
+        it.warehouseName,
+        it.zoneName,
+        it.locationCode,
+        it.skuCode,
+        it.skuName,
+        it.batchNo,
+        QUALITY_STATUS_LABELS[it.qualityStatus as QualityStatus] ?? it.qualityStatus,
+        formatQty(it.onHandQty),
+        formatQty(it.lockedQty),
+        formatQty(it.availableQty),
+        it.unit,
+        formatQty(it.safetyStock),
+        csvDate(it.expiryDate),
+        csvDateTime(it.updatedAt),
+      ]),
+    );
+  }
+
+  async listTxns(params: TxnFilter, p: Pagination) {
+    const where = this.txnWhere(params);
+
+    const [{ total }] = await this.db
+      .select({ total: sql<number>`COUNT(*)` })
+      .from(inventoryTxns)
+      .where(where);
+
+    const items = await this.txnBaseQuery()
       .where(where)
       .orderBy(desc(inventoryTxns.id))
       .limit(p.pageSize)
       .offset(p.offset);
 
     return toPageResult(items, Number(total), p);
+  }
+
+  async exportTxnsCsv(params: TxnFilter) {
+    const items = await this.txnBaseQuery()
+      .where(this.txnWhere(params))
+      .orderBy(desc(inventoryTxns.id))
+      .limit(MAX_EXPORT_ROWS);
+
+    return toCsv(
+      [
+        '业务类型',
+        '关联单号',
+        '仓库',
+        '库位',
+        'SKU编码',
+        '商品名称',
+        '批次号',
+        '实物变动',
+        '锁定变动',
+        '结存在库',
+        '结存可用',
+        '备注',
+        '时间',
+      ],
+      items.map((it) => [
+        INVENTORY_TXN_BIZ_TYPE_LABELS[it.bizType as InventoryTxnBizType] ?? it.bizType,
+        it.bizNo,
+        it.warehouseName,
+        it.locationCode,
+        it.skuCode,
+        it.skuName,
+        it.batchNo,
+        formatQty(it.deltaOnHand),
+        formatQty(it.deltaLocked),
+        formatQty(it.afterOnHand),
+        formatQty(it.afterAvailable),
+        it.remark,
+        csvDateTime(it.createdAt),
+      ]),
+    );
   }
 
   async moveInventory(dto: MoveInventoryDto) {

@@ -13,6 +13,7 @@ import {
   UploadOutlined,
   UserOutlined,
 } from '@ant-design/icons';
+import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { apiRequest } from './api';
 import {
   AuthContext,
@@ -35,30 +36,102 @@ import { LoginPage } from './pages/LoginPage';
 
 const { Header, Sider, Content } = Layout;
 
-type PageKey =
-  | 'dashboard'
-  | 'master'
-  | 'inbound'
-  | 'outbound'
-  | 'inventory'
-  | 'stocktake'
-  | 'users';
-
-const PAGE_TITLES: Record<PageKey, string> = {
-  dashboard: '工作台总览',
-  master: '基础资料（仓库 / 库区 / 库位 / SKU）',
-  inbound: '入库管理',
-  outbound: '出库管理',
-  inventory: '实时库存与移库',
-  stocktake: '库存流水与盘点',
-  users: '账号与角色权限',
+const PAGE_TITLES: Record<string, string> = {
+  '/dashboard': '工作台总览',
+  '/master': '基础资料（仓库 / 库区 / 库位 / SKU）',
+  '/inbound': '入库管理',
+  '/outbound': '出库管理',
+  '/inventory': '实时库存与移库',
+  '/stocktake': '库存流水与盘点',
+  '/users': '账号与角色权限',
 };
+
+interface AppLayoutProps {
+  user: AuthUser | null;
+  onLogout: () => void;
+  onChangePassword: () => void;
+}
+
+function AppLayout({ user, onLogout, onChangePassword }: AppLayoutProps) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [collapsed, setCollapsed] = useState(false);
+
+  const can = (permission: Parameters<typeof hasPermission>[1]) =>
+    hasPermission(user?.role, permission);
+
+  return (
+    <Layout style={{ minHeight: '100vh' }}>
+      <Sider collapsible collapsed={collapsed} onCollapse={setCollapsed} width={220}>
+        <div className="wms-logo">{collapsed ? 'WMS' : 'WMS 仓库管理系统'}</div>
+        <Menu
+          theme="dark"
+          mode="inline"
+          selectedKeys={[location.pathname]}
+          onClick={({ key }: { key: string }) => navigate(key)}
+          items={[
+            { key: '/dashboard', icon: <DashboardOutlined />, label: '工作台' },
+            { key: '/inbound', icon: <DownloadOutlined />, label: '入库管理' },
+            { key: '/outbound', icon: <UploadOutlined />, label: '出库管理' },
+            { key: '/inventory', icon: <AppstoreOutlined />, label: '实时库存' },
+            { key: '/stocktake', icon: <FileSearchOutlined />, label: '盘点与流水' },
+            { key: '/master', icon: <DatabaseOutlined />, label: '基础资料' },
+            ...(can('user:manage')
+              ? [{ key: '/users', icon: <TeamOutlined />, label: '账号管理' }]
+              : []),
+          ]}
+        />
+      </Sider>
+
+      <Layout>
+        <Header
+          style={{
+            background: '#fff',
+            padding: '0 24px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            borderBottom: '1px solid #f0f0f0',
+          }}
+        >
+          <Typography.Title level={5} style={{ margin: 0 }}>
+            {PAGE_TITLES[location.pathname] ?? 'WMS 仓库管理系统'}
+          </Typography.Title>
+          <Space size={12}>
+            <Tag color="blue">TypeScript + MySQL 8.0</Tag>
+            <Button
+              size="small"
+              icon={<ApiOutlined />}
+              href="http://127.0.0.1:3000/docs"
+              target="_blank"
+            >
+              Swagger 文档
+            </Button>
+            <Space size={6}>
+              <Avatar size="small" icon={<UserOutlined />} />
+              <Typography.Text>{user?.displayName || user?.username || '未登录'}</Typography.Text>
+              {user && <Tag>{USER_ROLE_LABELS[user.role] ?? user.role}</Tag>}
+            </Space>
+            <Button size="small" icon={<KeyOutlined />} onClick={onChangePassword}>
+              修改密码
+            </Button>
+            <Button size="small" danger icon={<LogoutOutlined />} onClick={onLogout}>
+              退出登录
+            </Button>
+          </Space>
+        </Header>
+
+        <Content style={{ padding: 20 }}>
+          <Outlet />
+        </Content>
+      </Layout>
+    </Layout>
+  );
+}
 
 export default function App() {
   const [authed, setAuthed] = useState(() => Boolean(getToken()));
   const [user, setUser] = useState<AuthUser | null>(() => getStoredUser());
-  const [activeKey, setActiveKey] = useState<PageKey>('dashboard');
-  const [collapsed, setCollapsed] = useState(false);
   const [pwdOpen, setPwdOpen] = useState(false);
   const [pwdSaving, setPwdSaving] = useState(false);
   const [pwdForm] = Form.useForm();
@@ -121,104 +194,56 @@ export default function App() {
     }
   };
 
-  if (!authed) {
-    return (
-      <LoginPage
-        onSuccess={(profile) => {
-          setUser(profile);
-          setAuthed(true);
-        }}
-      />
-    );
-  }
-
   const can = (permission: Parameters<typeof hasPermission>[1]) =>
     hasPermission(user?.role, permission);
 
-  const renderPage = () => {
-    switch (activeKey) {
-      case 'master':
-        return <MasterPage />;
-      case 'inbound':
-        return <InboundPage />;
-      case 'outbound':
-        return <OutboundPage />;
-      case 'inventory':
-        return <InventoryPage />;
-      case 'stocktake':
-        return <StocktakePage />;
-      case 'users':
-        return <UsersPage />;
-      default:
-        return <DashboardPage />;
-    }
-  };
-
   return (
     <AuthContext.Provider value={{ user, can }}>
-      <Layout style={{ minHeight: '100vh' }}>
-        <Sider collapsible collapsed={collapsed} onCollapse={setCollapsed} width={220}>
-          <div className="wms-logo">{collapsed ? 'WMS' : 'WMS 仓库管理系统'}</div>
-          <Menu
-            theme="dark"
-            mode="inline"
-            selectedKeys={[activeKey]}
-            onClick={({ key }: { key: string }) => setActiveKey(key as PageKey)}
-            items={[
-              { key: 'dashboard', icon: <DashboardOutlined />, label: '工作台' },
-              { key: 'inbound', icon: <DownloadOutlined />, label: '入库管理' },
-              { key: 'outbound', icon: <UploadOutlined />, label: '出库管理' },
-              { key: 'inventory', icon: <AppstoreOutlined />, label: '实时库存' },
-              { key: 'stocktake', icon: <FileSearchOutlined />, label: '盘点与流水' },
-              { key: 'master', icon: <DatabaseOutlined />, label: '基础资料' },
-              ...(can('user:manage')
-                ? [{ key: 'users', icon: <TeamOutlined />, label: '账号管理' }]
-                : []),
-            ]}
-          />
-        </Sider>
+      <Routes>
+        <Route
+          path="/login"
+          element={
+            authed ? (
+              <Navigate to="/dashboard" replace />
+            ) : (
+              <LoginPage
+                onSuccess={(profile) => {
+                  setUser(profile);
+                  setAuthed(true);
+                }}
+              />
+            )
+          }
+        />
 
-      <Layout>
-        <Header
-          style={{
-            background: '#fff',
-            padding: '0 24px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            borderBottom: '1px solid #f0f0f0',
-          }}
+        <Route
+          element={
+            authed ? (
+              <AppLayout
+                user={user}
+                onLogout={handleLogout}
+                onChangePassword={() => setPwdOpen(true)}
+              />
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
         >
-          <Typography.Title level={5} style={{ margin: 0 }}>
-            {PAGE_TITLES[activeKey]}
-          </Typography.Title>
-          <Space size={12}>
-            <Tag color="blue">TypeScript + MySQL 8.0</Tag>
-            <Button
-              size="small"
-              icon={<ApiOutlined />}
-              href="http://127.0.0.1:3000/docs"
-              target="_blank"
-            >
-              Swagger 文档
-            </Button>
-            <Space size={6}>
-              <Avatar size="small" icon={<UserOutlined />} />
-              <Typography.Text>{user?.displayName || user?.username || '未登录'}</Typography.Text>
-              {user && <Tag>{USER_ROLE_LABELS[user.role] ?? user.role}</Tag>}
-            </Space>
-            <Button size="small" icon={<KeyOutlined />} onClick={() => setPwdOpen(true)}>
-              修改密码
-            </Button>
-            <Button size="small" danger icon={<LogoutOutlined />} onClick={handleLogout}>
-              退出登录
-            </Button>
-          </Space>
-        </Header>
+          <Route index element={<Navigate to="/dashboard" replace />} />
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/inbound" element={<InboundPage />} />
+          <Route path="/outbound" element={<OutboundPage />} />
+          <Route path="/inventory" element={<InventoryPage />} />
+          <Route path="/stocktake" element={<StocktakePage />} />
+          <Route path="/master" element={<MasterPage />} />
+          <Route
+            path="/users"
+            element={can('user:manage') ? <UsersPage /> : <Navigate to="/dashboard" replace />}
+          />
+        </Route>
 
-        <Content style={{ padding: 20 }}>{renderPage()}</Content>
-      </Layout>
-      </Layout>
+        <Route path="*" element={<Navigate to={authed ? '/dashboard' : '/login'} replace />} />
+      </Routes>
 
       <Modal
         title="修改密码"

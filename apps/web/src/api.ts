@@ -39,6 +39,31 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
   return res.json() as Promise<T>;
 }
 
+export async function apiDownload(path: string, filename: string): Promise<void> {
+  const token = getToken();
+  const res = await fetch(`/api${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+
+  if (res.status === 401) {
+    clearSession();
+    window.dispatchEvent(new Event('wms:unauthorized'));
+  }
+  if (!res.ok) {
+    throw new Error(`导出失败 (${res.status})`);
+  }
+
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 export const fmtQty = (v: string | number | null | undefined): string => {
   if (v === null || v === undefined) return '0';
   const num = Number(v);

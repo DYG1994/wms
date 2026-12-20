@@ -17,6 +17,8 @@ export function createDb(databaseUrl?: string): DbConnection {
     connectionLimit: 10,
     decimalNumbers: false,
     timezone: '+00:00',
+    // MySQL 8 默认 caching_sha2_password，未启用 TLS 时需要允许向服务端获取 RSA 公钥
+    allowPublicKeyRetrieval: true,
   });
   const db = drizzle(pool, { schema, mode: 'default' });
   return { pool, db };

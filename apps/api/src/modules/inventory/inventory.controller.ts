@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Header, Inject, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { moveInventorySchema, type MoveInventoryDto } from '@wms/shared';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
@@ -28,6 +28,21 @@ export class InventoryController {
     );
   }
 
+  @Get('export')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Content-Disposition', 'attachment; filename="inventory.csv"')
+  exportInventory(
+    @Query('warehouseId') warehouseId?: string,
+    @Query('keyword') keyword?: string,
+    @Query('skuId') skuId?: string,
+  ) {
+    return this.inventoryService.exportInventoryCsv({
+      warehouseId: warehouseId ? Number(warehouseId) : undefined,
+      keyword,
+      skuId: skuId ? Number(skuId) : undefined,
+    });
+  }
+
   @Get('txns')
   listTxns(
     @Query('bizNo') bizNo?: string,
@@ -42,6 +57,16 @@ export class InventoryController {
       },
       resolvePagination(page, pageSize),
     );
+  }
+
+  @Get('txns/export')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Content-Disposition', 'attachment; filename="inventory-txns.csv"')
+  exportTxns(@Query('bizNo') bizNo?: string, @Query('skuId') skuId?: string) {
+    return this.inventoryService.exportTxnsCsv({
+      bizNo,
+      skuId: skuId ? Number(skuId) : undefined,
+    });
   }
 
   @Post('move')

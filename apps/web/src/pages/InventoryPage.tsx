@@ -12,9 +12,10 @@ import {
   Tag,
   message,
 } from 'antd';
-import { SwapOutlined } from '@ant-design/icons';
+import { DownloadOutlined, SwapOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiRequest, fmtQty, type PageResult } from '../api';
+import dayjs from 'dayjs';
+import { apiDownload, apiRequest, fmtQty, type PageResult } from '../api';
 import { QUALITY_STATUS_META } from '../constants';
 
 export const InventoryPage: React.FC = () => {
@@ -22,6 +23,7 @@ export const InventoryPage: React.FC = () => {
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [exporting, setExporting] = useState(false);
   const [moveTarget, setMoveTarget] = useState<any>(null);
   const [form] = Form.useForm();
 
@@ -62,19 +64,39 @@ export const InventoryPage: React.FC = () => {
     onError: (e: Error) => message.error(e.message),
   });
 
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      await apiDownload(
+        `/inventory/export?${keyword ? `keyword=${encodeURIComponent(keyword)}` : ''}`,
+        `实时库存-${dayjs().format('YYYYMMDD-HHmmss')}.csv`,
+      );
+      message.success('已导出当前筛选结果（最多 5000 行）');
+    } catch (e) {
+      message.error((e as Error).message);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <Card
       title="实时库存"
       extra={
-        <Input.Search
-          allowClear
-          placeholder="搜索 SKU / 名称 / 库位"
-          style={{ width: 260 }}
-          onSearch={(v) => {
-            setKeyword(v);
-            setPage(1);
-          }}
-        />
+        <Space>
+          <Input.Search
+            allowClear
+            placeholder="搜索 SKU / 名称 / 库位"
+            style={{ width: 260 }}
+            onSearch={(v) => {
+              setKeyword(v);
+              setPage(1);
+            }}
+          />
+          <Button icon={<DownloadOutlined />} loading={exporting} onClick={handleExport}>
+            导出 CSV
+          </Button>
+        </Space>
       }
     >
       <Table

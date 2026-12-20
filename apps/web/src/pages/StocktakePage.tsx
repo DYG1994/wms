@@ -8,16 +8,17 @@ import {
   Modal,
   Popconfirm,
   Select,
+  Space,
   Table,
   Tabs,
   Tag,
   Typography,
   message,
 } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
+import { DownloadOutlined, PlusOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
-import { apiRequest, fmtQty, type PageResult } from '../api';
+import { apiDownload, apiRequest, fmtQty, type PageResult } from '../api';
 import { useAuth } from '../auth';
 import { STOCKTAKE_STATUS_META, TXN_BIZ_TYPE_META } from '../constants';
 
@@ -30,6 +31,7 @@ export const StocktakePage: React.FC = () => {
   const [ordersPageSize, setOrdersPageSize] = useState(10);
   const [txnsPage, setTxnsPage] = useState(1);
   const [txnsPageSize, setTxnsPageSize] = useState(10);
+  const [exporting, setExporting] = useState(false);
   const [form] = Form.useForm();
 
   const { data: ordersData } = useQuery({
@@ -95,6 +97,21 @@ export const StocktakePage: React.FC = () => {
     onError: (e: Error) => message.error(e.message),
   });
 
+  const handleExportTxns = async () => {
+    setExporting(true);
+    try {
+      await apiDownload(
+        `/inventory/txns/export?${bizNoFilter ? `bizNo=${encodeURIComponent(bizNoFilter)}` : ''}`,
+        `库存流水-${dayjs().format('YYYYMMDD-HHmmss')}.csv`,
+      );
+      message.success('已导出当前筛选结果（最多 5000 行）');
+    } catch (e) {
+      message.error((e as Error).message);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <Card>
       <Tabs
@@ -105,15 +122,24 @@ export const StocktakePage: React.FC = () => {
             children: (
               <>
                 <div style={{ marginBottom: 12 }}>
-                  <Input.Search
-                    allowClear
-                    placeholder="按单据号检索"
-                    style={{ width: 260 }}
-                    onSearch={(v) => {
-                      setBizNoFilter(v);
-                      setTxnsPage(1);
-                    }}
-                  />
+                  <Space>
+                    <Input.Search
+                      allowClear
+                      placeholder="按单据号检索"
+                      style={{ width: 260 }}
+                      onSearch={(v) => {
+                        setBizNoFilter(v);
+                        setTxnsPage(1);
+                      }}
+                    />
+                    <Button
+                      icon={<DownloadOutlined />}
+                      loading={exporting}
+                      onClick={handleExportTxns}
+                    >
+                      导出 CSV
+                    </Button>
+                  </Space>
                 </div>
                 <Table
                   rowKey="id"
