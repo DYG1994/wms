@@ -1,18 +1,69 @@
-# Dependencies
+# ---------- 依赖 ----------
 node_modules/
+.pnp
+.pnp.js
+.yarn/*
+
+# ---------- 构建产物 ----------
 dist/
 build/
+out/
+lib/
+*.tsbuildinfo
+apps/*/dist/
+packages/*/dist/
+apps/web/.vite/
+node_modules/.vite/
+.vite/
+.turbo/
+.cache/
 
-# Environment
+# ---------- 测试与覆盖率 ----------
+coverage/
+.nyc_output/
+*.lcov
+test-results/
+playwright-report/
+
+# ---------- 环境变量（含密钥，禁止入库） ----------
 .env
 .env.local
 .env.*.local
+.env.development
+.env.production
+!.env.example
 
-# Logs
+# ---------- 日志 ----------
 *.log
 npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
 
-# OS & Editor
+# ---------- OS ----------
 .DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+
+# ---------- 编辑器 / IDE ----------
 .vscode/
 .idea/
+*.swp
+*.swo
+*~
+*.iml
+.history/
+
+# ---------- 其他 ----------
+.eslintcache
+.stylelintcache
+*.pid
+*.seed
+*.pid.lock
+tmp/
+temp/
