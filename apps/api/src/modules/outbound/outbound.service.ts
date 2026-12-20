@@ -1,5 +1,5 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { desc, eq, sql } from 'drizzle-orm';
+import { desc, eq, inArray, sql } from 'drizzle-orm';
 import {
   inventory,
   inventoryTxns,
@@ -19,12 +19,17 @@ import {
   type CreateOutboundOrderDto,
 } from '@wms/shared';
 import { DB_INSTANCE } from '../../database/database.module';
+import { toPageResult, type Pagination } from '../../common/pagination';
 
 @Injectable()
 export class OutboundService {
   constructor(@Inject(DB_INSTANCE) private readonly db: WmsDb) {}
 
-  async listOrders() {
+  async listOrders(p: Pagination) {
+    const [{ total }] = await this.db
+      .select({ total: sql<number>`COUNT(*)` })
+      .from(outboundOrders);
+
     const orders = await this.db
       .select({
         id: outboundOrders.id,
@@ -41,7 +46,13 @@ export class OutboundService {
       })
       .from(outboundOrders)
       .innerJoin(warehouses, eq(outboundOrders.warehouseId, warehouses.id))
-      .orderBy(desc(outboundOrders.id));
+      .orderBy(desc(outboundOrders.id))
+      .limit(p.pageSize)
+      .offset(p.offset);
+
+    if (orders.length === 0) {
+      return toPageResult([], Number(total), p);
+    }
 
     const items = await this.db
       .select({
@@ -62,7 +73,13 @@ export class OutboundService {
       })
       .from(outboundOrderItems)
       .innerJoin(skus, eq(outboundOrderItems.skuId, skus.id))
-      .leftJoin(locations, eq(outboundOrderItems.locationId, locations.id));
+      .leftJoin(locations, eq(outboundOrderItems.locationId, locations.id))
+      .where(
+        inArray(
+          outboundOrderItems.orderId,
+          orders.map((order) => order.id),
+        ),
+      );
 
     const itemMap = new Map<number, typeof items>();
     for (const item of items) {
@@ -71,10 +88,14 @@ export class OutboundService {
       itemMap.set(item.orderId, list);
     }
 
-    return orders.map((order) => ({
-      ...order,
-      items: itemMap.get(order.id) ?? [],
-    }));
+    return toPageResult(
+      orders.map((order) => ({
+        ...order,
+        items: itemMap.get(order.id) ?? [],
+      })),
+      Number(total),
+      p,
+    );
   }
 
   async createOrder(dto: CreateOutboundOrderDto) {

@@ -1,5 +1,5 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import {
   inboundOrderItems,
   inboundOrders,
@@ -18,12 +18,17 @@ import {
   type CreateInboundOrderDto,
 } from '@wms/shared';
 import { DB_INSTANCE } from '../../database/database.module';
+import { toPageResult, type Pagination } from '../../common/pagination';
 
 @Injectable()
 export class InboundService {
   constructor(@Inject(DB_INSTANCE) private readonly db: WmsDb) {}
 
-  async listOrders() {
+  async listOrders(p: Pagination) {
+    const [{ total }] = await this.db
+      .select({ total: sql<number>`COUNT(*)` })
+      .from(inboundOrders);
+
     const orders = await this.db
       .select({
         id: inboundOrders.id,
@@ -39,7 +44,13 @@ export class InboundService {
       })
       .from(inboundOrders)
       .innerJoin(warehouses, eq(inboundOrders.warehouseId, warehouses.id))
-      .orderBy(desc(inboundOrders.id));
+      .orderBy(desc(inboundOrders.id))
+      .limit(p.pageSize)
+      .offset(p.offset);
+
+    if (orders.length === 0) {
+      return toPageResult([], Number(total), p);
+    }
 
     const items = await this.db
       .select({
@@ -59,7 +70,13 @@ export class InboundService {
       })
       .from(inboundOrderItems)
       .innerJoin(skus, eq(inboundOrderItems.skuId, skus.id))
-      .innerJoin(locations, eq(inboundOrderItems.locationId, locations.id));
+      .innerJoin(locations, eq(inboundOrderItems.locationId, locations.id))
+      .where(
+        inArray(
+          inboundOrderItems.orderId,
+          orders.map((order) => order.id),
+        ),
+      );
 
     const itemMap = new Map<number, typeof items>();
     for (const item of items) {
@@ -68,17 +85,58 @@ export class InboundService {
       itemMap.set(item.orderId, list);
     }
 
-    return orders.map((order) => ({
-      ...order,
-      items: itemMap.get(order.id) ?? [],
-    }));
+    return toPageResult(
+      orders.map((order) => ({
+        ...order,
+        items: itemMap.get(order.id) ?? [],
+      })),
+      Number(total),
+      p,
+    );
   }
 
   async getOrder(id: number) {
-    const list = await this.listOrders();
-    const order = list.find((o) => o.id === id);
+    const [order] = await this.db
+      .select({
+        id: inboundOrders.id,
+        orderNo: inboundOrders.orderNo,
+        warehouseId: inboundOrders.warehouseId,
+        warehouseName: warehouses.name,
+        type: inboundOrders.type,
+        status: inboundOrders.status,
+        supplierName: inboundOrders.supplierName,
+        remark: inboundOrders.remark,
+        confirmedAt: inboundOrders.confirmedAt,
+        createdAt: inboundOrders.createdAt,
+      })
+      .from(inboundOrders)
+      .innerJoin(warehouses, eq(inboundOrders.warehouseId, warehouses.id))
+      .where(eq(inboundOrders.id, id));
+
     if (!order) throw new NotFoundException('入库单不存在');
-    return order;
+
+    const items = await this.db
+      .select({
+        id: inboundOrderItems.id,
+        orderId: inboundOrderItems.orderId,
+        skuId: inboundOrderItems.skuId,
+        skuCode: skus.skuCode,
+        skuName: skus.name,
+        unit: skus.unit,
+        locationId: inboundOrderItems.locationId,
+        locationCode: locations.code,
+        batchNo: inboundOrderItems.batchNo,
+        expiryDate: inboundOrderItems.expiryDate,
+        qualityStatus: inboundOrderItems.qualityStatus,
+        plannedQty: inboundOrderItems.plannedQty,
+        receivedQty: inboundOrderItems.receivedQty,
+      })
+      .from(inboundOrderItems)
+      .innerJoin(skus, eq(inboundOrderItems.skuId, skus.id))
+      .innerJoin(locations, eq(inboundOrderItems.locationId, locations.id))
+      .where(eq(inboundOrderItems.orderId, id));
+
+    return { ...order, items };
   }
 
   async createOrder(dto: CreateInboundOrderDto) {

@@ -29,9 +29,16 @@ export const loginSchema = z.object({
 
 export type LoginDto = z.infer<typeof loginSchema>;
 
+const passwordSchema = z
+  .string()
+  .min(8, '密码至少 8 位')
+  .max(128)
+  .regex(/[A-Za-z]/, '密码需包含字母')
+  .regex(/\d/, '密码需包含数字');
+
 export const createUserSchema = z.object({
   username: z.string().trim().min(3, '用户名至少 3 个字符').max(64),
-  password: z.string().min(6, '密码至少 6 位').max(128),
+  password: passwordSchema,
   displayName: z.string().trim().max(64).optional().default(''),
   role: z.enum(USER_ROLES).default('OPERATOR'),
 });
@@ -42,10 +49,17 @@ export const updateUserSchema = z.object({
   displayName: z.string().trim().max(64).optional(),
   role: z.enum(USER_ROLES).optional(),
   status: z.number().int().min(0).max(1).optional(),
-  password: z.string().min(6, '密码至少 6 位').max(128).optional(),
+  password: passwordSchema.optional(),
 });
 
 export type UpdateUserDto = z.infer<typeof updateUserSchema>;
+
+export const changePasswordSchema = z.object({
+  oldPassword: z.string().min(1, '请输入原密码').max(128),
+  newPassword: passwordSchema,
+});
+
+export type ChangePasswordDto = z.infer<typeof changePasswordSchema>;
 
 export const createWarehouseSchema = z.object({
   code: z.string().trim().min(1).max(32),

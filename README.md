@@ -44,6 +44,33 @@
 
 > 由 `npm run db:seed` 幂等创建。生产环境请务必修改默认密码，并将 `.env` 中的 `JWT_SECRET` 替换为随机值。
 
+## 安全说明
+
+- **JWT_SECRET 必填**：未配置或长度不足 16 位时 API 直接启动失败，不再使用兜底密钥
+- **令牌即时失效**：每次请求回查账号状态，账号被停用或角色变更立即生效，无需等令牌过期
+- **登录限流**：同一用户名 10 分钟内连续失败 5 次，锁定 10 分钟（返回 429）
+- **密码策略**：至少 8 位且同时包含字母与数字；登录后可在右上角「修改密码」自助修改
+- **CORS 白名单**：仅允许 `.env` 中 `CORS_ORIGIN`（支持逗号分隔多个来源）列出的地址
+
+## 数据库迁移
+
+开发阶段可用 `npm run db:push` 快速比对结构；需要版本化与可回放时使用迁移文件：
+
+```bash
+npm run db:generate   # 依据 schema 生成 SQL 到 packages/db/drizzle
+npm run db:migrate    # 在目标库按顺序执行迁移
+```
+
+`packages/db/drizzle/0000_init.sql` 为初始结构基线，已验证可在空库完整重建全部业务表。
+
+## 列表接口分页
+
+所有列表接口统一支持 `page` / `pageSize` 查询参数（`pageSize` 上限 200，默认 20），统一返回：
+
+```json
+{ "items": [], "total": 0, "page": 1, "pageSize": 20 }
+```
+
 ## 常用命令
 
 ```bash
@@ -54,6 +81,7 @@ npm install
 npm run build:packages
 
 # 3. 推送 MySQL 表结构 & 初始化演示数据（含演示账号）
+#    已有版本化迁移时：npm run db:migrate
 npm run db:push
 npm run db:seed
 

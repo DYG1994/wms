@@ -16,7 +16,7 @@ import {
 import { MinusCircleOutlined, PlusOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
-import { apiRequest, fmtQty } from '../api';
+import { apiRequest, fmtQty, type PageResult } from '../api';
 import { useAuth } from '../auth';
 import { OUTBOUND_STATUS_META, OUTBOUND_TYPE_LABELS } from '../constants';
 
@@ -24,12 +24,15 @@ export const OutboundPage: React.FC = () => {
   const qc = useQueryClient();
   const { can } = useAuth();
   const [open, setOpen] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [form] = Form.useForm();
 
-  const { data: orders = [], isLoading } = useQuery({
-    queryKey: ['outbound'],
-    queryFn: () => apiRequest<any[]>('/outbound'),
+  const { data, isLoading } = useQuery({
+    queryKey: ['outbound', page, pageSize],
+    queryFn: () => apiRequest<PageResult<any>>(`/outbound?page=${page}&pageSize=${pageSize}`),
   });
+  const orders = data?.items ?? [];
   const { data: warehouses = [] } = useQuery({
     queryKey: ['warehouses'],
     queryFn: () => apiRequest<any[]>('/master/warehouses'),
@@ -114,6 +117,18 @@ export const OutboundPage: React.FC = () => {
         size="small"
         loading={isLoading}
         dataSource={orders}
+        pagination={{
+          current: page,
+          pageSize,
+          total: data?.total ?? 0,
+          showSizeChanger: true,
+          pageSizeOptions: [10, 20, 50],
+          showTotal: (total) => `共 ${total} 条`,
+          onChange: (nextPage, nextSize) => {
+            setPage(nextPage);
+            setPageSize(nextSize);
+          },
+        }}
         expandable={{
           expandedRowRender: (record) => (
             <Table

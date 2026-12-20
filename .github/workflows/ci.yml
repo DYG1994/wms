@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 构建共享包
+        run: npm run build:packages
+
+      - name: 类型检查（API）
+        run: npx tsc --noEmit -p apps/api/tsconfig.json
+
+      - name: 类型检查（Web）
+        run: npx tsc --noEmit -p apps/web/tsconfig.json
+
+      - name: 构建 API
+        run: npm run build --workspace=@wms/api
+
+      - name: 构建 Web
+        run: npm run build --workspace=@wms/web

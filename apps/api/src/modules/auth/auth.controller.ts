@@ -1,6 +1,11 @@
 import { Body, Controller, Get, Inject, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { loginSchema, type LoginDto } from '@wms/shared';
+import {
+  changePasswordSchema,
+  loginSchema,
+  type ChangePasswordDto,
+  type LoginDto,
+} from '@wms/shared';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { AuthService } from './auth.service';
 import { CurrentUser } from './current-user.decorator';
@@ -22,5 +27,14 @@ export class AuthController {
   @Get('me')
   me(@CurrentUser() user: TokenPayload) {
     return this.authService.getProfile(user.sub);
+  }
+
+  @ApiBearerAuth()
+  @Post('password')
+  changePassword(
+    @CurrentUser() user: TokenPayload,
+    @Body(new ZodValidationPipe(changePasswordSchema)) dto: ChangePasswordDto,
+  ) {
+    return this.authService.changePassword(user.sub, dto);
   }
 }

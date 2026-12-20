@@ -1,5 +1,5 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { desc, eq, sql } from 'drizzle-orm';
+import { desc, eq, inArray, sql } from 'drizzle-orm';
 import {
   inventory,
   inventoryTxns,
@@ -19,12 +19,17 @@ import {
   type CreateStocktakeOrderDto,
 } from '@wms/shared';
 import { DB_INSTANCE } from '../../database/database.module';
+import { toPageResult, type Pagination } from '../../common/pagination';
 
 @Injectable()
 export class StocktakeService {
   constructor(@Inject(DB_INSTANCE) private readonly db: WmsDb) {}
 
-  async listOrders() {
+  async listOrders(p: Pagination) {
+    const [{ total }] = await this.db
+      .select({ total: sql<number>`COUNT(*)` })
+      .from(stocktakeOrders);
+
     const orders = await this.db
       .select({
         id: stocktakeOrders.id,
@@ -38,7 +43,13 @@ export class StocktakeService {
       })
       .from(stocktakeOrders)
       .innerJoin(warehouses, eq(stocktakeOrders.warehouseId, warehouses.id))
-      .orderBy(desc(stocktakeOrders.id));
+      .orderBy(desc(stocktakeOrders.id))
+      .limit(p.pageSize)
+      .offset(p.offset);
+
+    if (orders.length === 0) {
+      return toPageResult([], Number(total), p);
+    }
 
     const items = await this.db
       .select({
@@ -56,7 +67,13 @@ export class StocktakeService {
       .from(stocktakeOrderItems)
       .innerJoin(inventory, eq(stocktakeOrderItems.inventoryId, inventory.id))
       .innerJoin(locations, eq(inventory.locationId, locations.id))
-      .innerJoin(skus, eq(inventory.skuId, skus.id));
+      .innerJoin(skus, eq(inventory.skuId, skus.id))
+      .where(
+        inArray(
+          stocktakeOrderItems.orderId,
+          orders.map((order) => order.id),
+        ),
+      );
 
     const map = new Map<number, typeof items>();
     for (const item of items) {
@@ -65,7 +82,11 @@ export class StocktakeService {
       map.set(item.orderId, list);
     }
 
-    return orders.map((o) => ({ ...o, items: map.get(o.id) ?? [] }));
+    return toPageResult(
+      orders.map((o) => ({ ...o, items: map.get(o.id) ?? [] })),
+      Number(total),
+      p,
+    );
   }
 
   async createOrder(dto: CreateStocktakeOrderDto) {

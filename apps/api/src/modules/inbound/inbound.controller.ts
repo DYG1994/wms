@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Param, ParseIntPipe, Post } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
   confirmInboundSchema,
@@ -7,6 +7,7 @@ import {
   type CreateInboundOrderDto,
 } from '@wms/shared';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
+import { resolvePagination } from '../../common/pagination';
 import { Roles } from '../auth/roles.decorator';
 import { InboundService } from './inbound.service';
 
@@ -16,8 +17,8 @@ export class InboundController {
   constructor(@Inject(InboundService) private readonly inboundService: InboundService) {}
 
   @Get()
-  listOrders() {
-    return this.inboundService.listOrders();
+  listOrders(@Query('page') page?: string, @Query('pageSize') pageSize?: string) {
+    return this.inboundService.listOrders(resolvePagination(page, pageSize));
   }
 
   @Get(':id')

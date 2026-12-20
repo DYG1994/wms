@@ -23,12 +23,13 @@ import {
   type MoveInventoryDto,
 } from '@wms/shared';
 import { DB_INSTANCE } from '../../database/database.module';
+import { toPageResult, type Pagination } from '../../common/pagination';
 
 @Injectable()
 export class InventoryService {
   constructor(@Inject(DB_INSTANCE) private readonly db: WmsDb) {}
 
-  listInventory(params: { warehouseId?: number; keyword?: string; skuId?: number }) {
+  async listInventory(params: { warehouseId?: number; keyword?: string; skuId?: number }, p: Pagination) {
     const conds = [];
     if (params.warehouseId) {
       conds.push(eq(inventory.warehouseId, params.warehouseId));
@@ -42,8 +43,18 @@ export class InventoryService {
         or(like(skus.skuCode, kw), like(skus.name, kw), like(locations.code, kw)),
       );
     }
+    const where = conds.length ? and(...conds) : undefined;
 
-    return this.db
+    const [{ total }] = await this.db
+      .select({ total: sql<number>`COUNT(*)` })
+      .from(inventory)
+      .innerJoin(warehouses, eq(inventory.warehouseId, warehouses.id))
+      .innerJoin(locations, eq(inventory.locationId, locations.id))
+      .innerJoin(zones, eq(locations.zoneId, zones.id))
+      .innerJoin(skus, eq(inventory.skuId, skus.id))
+      .where(where);
+
+    const items = await this.db
       .select({
         id: inventory.id,
         warehouseId: inventory.warehouseId,
@@ -70,11 +81,15 @@ export class InventoryService {
       .innerJoin(locations, eq(inventory.locationId, locations.id))
       .innerJoin(zones, eq(locations.zoneId, zones.id))
       .innerJoin(skus, eq(inventory.skuId, skus.id))
-      .where(conds.length ? and(...conds) : undefined)
-      .orderBy(desc(inventory.updatedAt), desc(inventory.id));
+      .where(where)
+      .orderBy(desc(inventory.updatedAt), desc(inventory.id))
+      .limit(p.pageSize)
+      .offset(p.offset);
+
+    return toPageResult(items, Number(total), p);
   }
 
-  listTxns(params: { bizNo?: string; skuId?: number; limit?: number }) {
+  async listTxns(params: { bizNo?: string; skuId?: number }, p: Pagination) {
     const conds = [];
     if (params.bizNo?.trim()) {
       conds.push(like(inventoryTxns.bizNo, `%${params.bizNo.trim()}%`));
@@ -82,8 +97,14 @@ export class InventoryService {
     if (params.skuId) {
       conds.push(eq(inventoryTxns.skuId, params.skuId));
     }
+    const where = conds.length ? and(...conds) : undefined;
 
-    return this.db
+    const [{ total }] = await this.db
+      .select({ total: sql<number>`COUNT(*)` })
+      .from(inventoryTxns)
+      .where(where);
+
+    const items = await this.db
       .select({
         id: inventoryTxns.id,
         inventoryId: inventoryTxns.inventoryId,
@@ -107,9 +128,12 @@ export class InventoryService {
       .innerJoin(warehouses, eq(inventoryTxns.warehouseId, warehouses.id))
       .innerJoin(locations, eq(inventoryTxns.locationId, locations.id))
       .innerJoin(skus, eq(inventoryTxns.skuId, skus.id))
-      .where(conds.length ? and(...conds) : undefined)
+      .where(where)
       .orderBy(desc(inventoryTxns.id))
-      .limit(Math.min(params.limit ?? 100, 500));
+      .limit(p.pageSize)
+      .offset(p.offset);
+
+    return toPageResult(items, Number(total), p);
   }
 
   async moveInventory(dto: MoveInventoryDto) {

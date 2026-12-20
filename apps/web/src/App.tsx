@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Avatar, Button, Layout, Menu, Space, Tag, Typography, message } from 'antd';
+import { Avatar, Button, Form, Input, Layout, Menu, Modal, Space, Tag, Typography, message } from 'antd';
 import {
   ApiOutlined,
   AppstoreOutlined,
@@ -7,6 +7,7 @@ import {
   DatabaseOutlined,
   DownloadOutlined,
   FileSearchOutlined,
+  KeyOutlined,
   LogoutOutlined,
   TeamOutlined,
   UploadOutlined,
@@ -58,6 +59,9 @@ export default function App() {
   const [user, setUser] = useState<AuthUser | null>(() => getStoredUser());
   const [activeKey, setActiveKey] = useState<PageKey>('dashboard');
   const [collapsed, setCollapsed] = useState(false);
+  const [pwdOpen, setPwdOpen] = useState(false);
+  const [pwdSaving, setPwdSaving] = useState(false);
+  const [pwdForm] = Form.useForm();
 
   useEffect(() => {
     const onUnauthorized = () => {
@@ -94,6 +98,27 @@ export default function App() {
     setAuthed(false);
     setUser(null);
     message.success('已退出登录');
+  };
+
+  const handleChangePassword = async (values: { oldPassword: string; newPassword: string }) => {
+    setPwdSaving(true);
+    try {
+      await apiRequest('/auth/password', {
+        method: 'POST',
+        body: JSON.stringify({
+          oldPassword: values.oldPassword,
+          newPassword: values.newPassword,
+        }),
+      });
+      message.success('密码已修改，请使用新密码重新登录');
+      setPwdOpen(false);
+      pwdForm.resetFields();
+      handleLogout();
+    } catch (err) {
+      message.error((err as Error).message);
+    } finally {
+      setPwdSaving(false);
+    }
   };
 
   if (!authed) {
@@ -182,6 +207,9 @@ export default function App() {
               <Typography.Text>{user?.displayName || user?.username || '未登录'}</Typography.Text>
               {user && <Tag>{USER_ROLE_LABELS[user.role] ?? user.role}</Tag>}
             </Space>
+            <Button size="small" icon={<KeyOutlined />} onClick={() => setPwdOpen(true)}>
+              修改密码
+            </Button>
             <Button size="small" danger icon={<LogoutOutlined />} onClick={handleLogout}>
               退出登录
             </Button>
@@ -191,6 +219,54 @@ export default function App() {
         <Content style={{ padding: 20 }}>{renderPage()}</Content>
       </Layout>
       </Layout>
+
+      <Modal
+        title="修改密码"
+        open={pwdOpen}
+        onCancel={() => setPwdOpen(false)}
+        onOk={() => pwdForm.submit()}
+        confirmLoading={pwdSaving}
+        destroyOnHidden
+      >
+        <Form form={pwdForm} layout="vertical" onFinish={handleChangePassword}>
+          <Form.Item
+            name="oldPassword"
+            label="原密码"
+            rules={[{ required: true, message: '请输入原密码' }]}
+          >
+            <Input.Password placeholder="请输入原密码" />
+          </Form.Item>
+          <Form.Item
+            name="newPassword"
+            label="新密码"
+            rules={[
+              { required: true, message: '请输入新密码' },
+              { min: 8, message: '至少 8 位' },
+              { pattern: /^(?=.*[A-Za-z])(?=.*\d).+$/, message: '需同时包含字母和数字' },
+            ]}
+          >
+            <Input.Password placeholder="至少 8 位，含字母和数字" />
+          </Form.Item>
+          <Form.Item
+            name="confirmPassword"
+            label="确认新密码"
+            dependencies={['newPassword']}
+            rules={[
+              { required: true, message: '请再次输入新密码' },
+              ({ getFieldValue }) => ({
+                validator(_, value) {
+                  if (!value || getFieldValue('newPassword') === value) {
+                    return Promise.resolve();
+                  }
+                  return Promise.reject(new Error('两次输入的密码不一致'));
+                },
+              }),
+            ]}
+          >
+            <Input.Password placeholder="再次输入新密码" />
+          </Form.Item>
+        </Form>
+      </Modal>
     </AuthContext.Provider>
   );
 }

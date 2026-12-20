@@ -17,7 +17,7 @@ import {
 import { PlusOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
-import { apiRequest, fmtQty } from '../api';
+import { apiRequest, fmtQty, type PageResult } from '../api';
 import { useAuth } from '../auth';
 import { STOCKTAKE_STATUS_META, TXN_BIZ_TYPE_META } from '../constants';
 
@@ -26,23 +26,35 @@ export const StocktakePage: React.FC = () => {
   const { can } = useAuth();
   const [open, setOpen] = useState(false);
   const [bizNoFilter, setBizNoFilter] = useState('');
+  const [ordersPage, setOrdersPage] = useState(1);
+  const [ordersPageSize, setOrdersPageSize] = useState(10);
+  const [txnsPage, setTxnsPage] = useState(1);
+  const [txnsPageSize, setTxnsPageSize] = useState(10);
   const [form] = Form.useForm();
 
-  const { data: orders = [] } = useQuery({
-    queryKey: ['stocktake'],
-    queryFn: () => apiRequest<any[]>('/stocktake'),
-  });
-  const { data: txns = [], isLoading: txnLoading } = useQuery({
-    queryKey: ['txns', bizNoFilter],
+  const { data: ordersData } = useQuery({
+    queryKey: ['stocktake', ordersPage, ordersPageSize],
     queryFn: () =>
-      apiRequest<any[]>(
-        `/inventory/txns${bizNoFilter ? `?bizNo=${encodeURIComponent(bizNoFilter)}` : ''}`,
+      apiRequest<PageResult<any>>(`/stocktake?page=${ordersPage}&pageSize=${ordersPageSize}`),
+  });
+  const orders = ordersData?.items ?? [];
+
+  const { data: txnsData, isLoading: txnLoading } = useQuery({
+    queryKey: ['txns', bizNoFilter, txnsPage, txnsPageSize],
+    queryFn: () =>
+      apiRequest<PageResult<any>>(
+        `/inventory/txns?page=${txnsPage}&pageSize=${txnsPageSize}${
+          bizNoFilter ? `&bizNo=${encodeURIComponent(bizNoFilter)}` : ''
+        }`,
       ),
   });
-  const { data: inventory = [] } = useQuery({
-    queryKey: ['inventory'],
-    queryFn: () => apiRequest<any[]>('/inventory'),
+  const txns = txnsData?.items ?? [];
+
+  const { data: inventoryData } = useQuery({
+    queryKey: ['inventory', 'options'],
+    queryFn: () => apiRequest<PageResult<any>>('/inventory?pageSize=200'),
   });
+  const inventory = inventoryData?.items ?? [];
   const { data: warehouses = [] } = useQuery({
     queryKey: ['warehouses'],
     queryFn: () => apiRequest<any[]>('/master/warehouses'),
@@ -97,7 +109,10 @@ export const StocktakePage: React.FC = () => {
                     allowClear
                     placeholder="按单据号检索"
                     style={{ width: 260 }}
-                    onSearch={(v) => setBizNoFilter(v)}
+                    onSearch={(v) => {
+                      setBizNoFilter(v);
+                      setTxnsPage(1);
+                    }}
                   />
                 </div>
                 <Table
@@ -105,6 +120,18 @@ export const StocktakePage: React.FC = () => {
                   size="small"
                   loading={txnLoading}
                   dataSource={txns}
+                  pagination={{
+                    current: txnsPage,
+                    pageSize: txnsPageSize,
+                    total: txnsData?.total ?? 0,
+                    showSizeChanger: true,
+                    pageSizeOptions: [10, 20, 50],
+                    showTotal: (total) => `共 ${total} 条`,
+                    onChange: (nextPage, nextSize) => {
+                      setTxnsPage(nextPage);
+                      setTxnsPageSize(nextSize);
+                    },
+                  }}
                   columns={[
                     {
                       title: '业务类型',
@@ -164,6 +191,18 @@ export const StocktakePage: React.FC = () => {
                   rowKey="id"
                   size="small"
                   dataSource={orders}
+                  pagination={{
+                    current: ordersPage,
+                    pageSize: ordersPageSize,
+                    total: ordersData?.total ?? 0,
+                    showSizeChanger: true,
+                    pageSizeOptions: [10, 20, 50],
+                    showTotal: (total) => `共 ${total} 条`,
+                    onChange: (nextPage, nextSize) => {
+                      setOrdersPage(nextPage);
+                      setOrdersPageSize(nextSize);
+                    },
+                  }}
                   expandable={{
                     expandedRowRender: (r) => (
                       <Table

@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { getEnv } from '../../config/env';
 
 export interface TokenPayload {
   sub: number;
@@ -12,7 +13,7 @@ const TOKEN_TTL_SECONDS = 12 * 60 * 60;
 
 const b64url = (input: string) => Buffer.from(input).toString('base64url');
 
-const secret = () => process.env.JWT_SECRET ?? 'wms-dev-secret';
+const secret = () => getEnv().jwtSecret;
 
 export function signToken(user: { id: number; username: string; role: string }): string {
   const header = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));

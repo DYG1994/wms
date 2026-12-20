@@ -14,20 +14,27 @@ import {
 } from 'antd';
 import { SwapOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiRequest, fmtQty } from '../api';
+import { apiRequest, fmtQty, type PageResult } from '../api';
 import { QUALITY_STATUS_META } from '../constants';
 
 export const InventoryPage: React.FC = () => {
   const qc = useQueryClient();
   const [keyword, setKeyword] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [moveTarget, setMoveTarget] = useState<any>(null);
   const [form] = Form.useForm();
 
-  const { data: items = [], isLoading } = useQuery({
-    queryKey: ['inventory', keyword],
+  const { data, isLoading } = useQuery({
+    queryKey: ['inventory', keyword, page, pageSize],
     queryFn: () =>
-      apiRequest<any[]>(`/inventory${keyword ? `?keyword=${encodeURIComponent(keyword)}` : ''}`),
+      apiRequest<PageResult<any>>(
+        `/inventory?page=${page}&pageSize=${pageSize}${
+          keyword ? `&keyword=${encodeURIComponent(keyword)}` : ''
+        }`,
+      ),
   });
+  const items = data?.items ?? [];
   const { data: locations = [] } = useQuery({
     queryKey: ['locations'],
     queryFn: () => apiRequest<any[]>('/master/locations'),
@@ -63,7 +70,10 @@ export const InventoryPage: React.FC = () => {
           allowClear
           placeholder="搜索 SKU / 名称 / 库位"
           style={{ width: 260 }}
-          onSearch={(v) => setKeyword(v)}
+          onSearch={(v) => {
+            setKeyword(v);
+            setPage(1);
+          }}
         />
       }
     >
@@ -72,6 +82,18 @@ export const InventoryPage: React.FC = () => {
         size="small"
         loading={isLoading}
         dataSource={items}
+        pagination={{
+          current: page,
+          pageSize,
+          total: data?.total ?? 0,
+          showSizeChanger: true,
+          pageSizeOptions: [10, 20, 50],
+          showTotal: (total) => `共 ${total} 条`,
+          onChange: (nextPage, nextSize) => {
+            setPage(nextPage);
+            setPageSize(nextSize);
+          },
+        }}
         columns={[
           { title: '仓库', dataIndex: 'warehouseName' },
           { title: '库区', dataIndex: 'zoneName' },
